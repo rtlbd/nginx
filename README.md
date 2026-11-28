@@ -199,7 +199,7 @@ All versions are build arguments at the top of the [`Dockerfile`](Dockerfile):
 | Argument | What to set |
 |---|---|
 | `ALPINE_VERSION` | Alpine release. |
-| `NGINX_VERSION` | Version from <https://nginx.org/en/download.html> (in both build stages). |
+| `NGINX_VERSION` | Version from <https://nginx.org/en/download.html>. |
 | `NGINX_SHA256` | `sha256sum` of that `nginx-<version>.tar.gz`. |
 | `NGX_BROTLI_COMMIT` | Full commit of `google/ngx_brotli`. |
 | `HEADERS_MORE_COMMIT` | Full commit of `openresty/headers-more-nginx-module`. |

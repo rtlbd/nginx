@@ -5,11 +5,12 @@
 # git commit. To upgrade, change the ARGs below (see README, "Upgrading").
 
 ARG ALPINE_VERSION=3.24
+ARG NGINX_VERSION=1.31.10
 
 # ---------------------------------------------------------------- build stage
 FROM alpine:${ALPINE_VERSION} AS build
 
-ARG NGINX_VERSION=1.31.10
+ARG NGINX_VERSION
 ARG NGINX_SHA256=a9b690957fca84abdae8a9b52d66b1bb459282d7f01fe4b94b498ed8e977bdb3
 # google/ngx_brotli, master
 ARG NGX_BROTLI_COMMIT=53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1
@@ -91,7 +92,7 @@ RUN mkdir /usr/src/nginx \
 # -------------------------------------------------------------- runtime stage
 FROM alpine:${ALPINE_VERSION}
 
-ARG NGINX_VERSION=1.31.10
+ARG NGINX_VERSION
 ENV NGINX_VERSION=${NGINX_VERSION}
 
 # UID/GID 101 matches the official nginx images, so existing volume
