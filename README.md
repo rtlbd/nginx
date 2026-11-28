@@ -23,21 +23,17 @@ A small, hardened nginx image built from source: HTTP/1.1, HTTP/2 and HTTP/3 (QU
 ```sh
 docker run -d --name nginx \
   -p 80:80/tcp -p 443:443/tcp -p 443:443/udp \
-  ghcr.io/rtlbd/nginx:latest
+  imzami/nginx:latest
 ```
 
 Open `https://localhost/`. With no certificate mounted the image generates a self-signed one, so the browser will warn; see [Certificates](#certificates).
 
-The same image is on Docker Hub, with the same tags:
+The same image, with the same tags, is published to two registries:
 
 | Registry | Image |
 |---|---|
-| GitHub Container Registry | `ghcr.io/rtlbd/nginx` |
 | Docker Hub | `imzami/nginx` (`docker.io/imzami/nginx`) |
-
-```sh
-docker pull imzami/nginx:latest
-```
+| GitHub Container Registry | `ghcr.io/rtlbd/nginx` |
 
 ## Features
 
@@ -92,7 +88,7 @@ Ports: `80/tcp`, `443/tcp`, `443/udp`.
 ```yaml
 services:
   nginx:
-    image: ghcr.io/rtlbd/nginx:latest
+    image: imzami/nginx:latest
     restart: unless-stopped
     ports:
       - "80:80/tcp"
@@ -172,7 +168,7 @@ The default site reads `/etc/nginx/certs/fullchain.pem` and `/etc/nginx/certs/pr
 ```sh
 docker run -d -p 80:80 -p 443:443/tcp -p 443:443/udp \
   -v /path/to/certs:/etc/nginx/certs:ro \
-  ghcr.io/rtlbd/nginx:latest
+  imzami/nginx:latest
 ```
 
 If both files are missing, a self-signed certificate is created at start-up. With a read-only root filesystem that needs a writable `/etc/nginx/certs`, for example `--tmpfs /etc/nginx/certs:uid=101,gid=101`.
@@ -247,7 +243,7 @@ The workflow refuses a release tag that does not match `NGINX_VERSION` in the Do
 
 Every Monday the workflow scans the latest published release. If any of its Alpine packages has a fix available, that release is rebuilt from the same source with current packages, tested, and republished under the same image tags on every registry. If nothing needs fixing, nothing is published.
 
-Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`ghcr.io/rtlbd/nginx@sha256:...` or `imzami/nginx@sha256:...`; both registries carry the same digest).
+Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`imzami/nginx@sha256:...`, or the same digest on `ghcr.io/rtlbd/nginx`).
 
 To rebuild on demand, run the *Release* workflow manually from the Actions tab; that always rebuilds the latest release.
 
