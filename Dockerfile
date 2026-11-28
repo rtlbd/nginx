@@ -2,13 +2,16 @@
 # headers-more, running as a non-root user.
 #
 # Every source is pinned: the nginx tarball by SHA-256, the modules by full
-# git commit. To upgrade, change the ARGs below (see README, "Upgrading").
+# git commit. To upgrade, change the versions below (see README, "Upgrading").
 
-ARG ALPINE_VERSION=3.24
 ARG NGINX_VERSION=1.31.10
 
+# Both stages start from this one. The tag is written out rather than passed
+# as a build argument so that Dependabot can update it.
+FROM alpine:3.24 AS base
+
 # ---------------------------------------------------------------- build stage
-FROM alpine:${ALPINE_VERSION} AS build
+FROM base AS build
 
 ARG NGINX_VERSION
 ARG NGINX_SHA256=a9b690957fca84abdae8a9b52d66b1bb459282d7f01fe4b94b498ed8e977bdb3
@@ -41,9 +44,8 @@ RUN cmake -S /usr/src/ngx_brotli/deps/brotli -B /usr/src/ngx_brotli/deps/brotli/
 
 # pid, lock and temp paths live under /tmp so the image runs unchanged with a
 # read-only root filesystem (only /tmp has to be writable).
-RUN mkdir /usr/src/nginx \
-    && tar -xzf /usr/src/nginx.tar.gz -C /usr/src/nginx --strip-components=1 \
-    && cd /usr/src/nginx \
+WORKDIR /usr/src/nginx
+RUN tar -xzf /usr/src/nginx.tar.gz --strip-components=1 \
     && ./configure \
         --prefix=/etc/nginx \
         --sbin-path=/usr/sbin/nginx \
@@ -90,7 +92,7 @@ RUN mkdir /usr/src/nginx \
         /rootfs/etc/nginx/nginx.conf /rootfs/var /rootfs/tmp
 
 # -------------------------------------------------------------- runtime stage
-FROM alpine:${ALPINE_VERSION}
+FROM base
 
 ARG NGINX_VERSION
 ENV NGINX_VERSION=${NGINX_VERSION}
@@ -125,7 +127,7 @@ STOPSIGNAL SIGQUIT
 USER 101:101
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["nginx", "-g", "daemon off;"]

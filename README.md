@@ -181,7 +181,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test, then builds for `amd64` and `arm64` and pushes it with an SBOM and build provenance attached.
+The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64` and `arm64` and pushes it with an SBOM and build provenance attached.
 
 | Git tag | Image tags |
 |---|---|
@@ -194,11 +194,11 @@ The first publish creates the package as **private**. To make it pullable withou
 
 ## Upgrading nginx
 
-All versions are build arguments at the top of the [`Dockerfile`](Dockerfile):
+All versions are set at the top of the [`Dockerfile`](Dockerfile):
 
-| Argument | What to set |
+| Line | What to set |
 |---|---|
-| `ALPINE_VERSION` | Alpine release. |
+| `FROM alpine:<version>` | Alpine release (Dependabot proposes updates). |
 | `NGINX_VERSION` | Version from <https://nginx.org/en/download.html>. |
 | `NGINX_SHA256` | `sha256sum` of that `nginx-<version>.tar.gz`. |
 | `NGX_BROTLI_COMMIT` | Full commit of `google/ngx_brotli`. |
@@ -215,7 +215,13 @@ tests/smoke.sh nginx:dev
 
 The smoke test starts the image read-only with all capabilities dropped and checks the user, all three HTTP versions, compression, headers, the health check and graceful shutdown. The HTTP/3 check needs `pip install -r tests/requirements.txt`; without it that one check is skipped.
 
-[CI](.github/workflows/ci.yml) runs the same build and test on every push and pull request.
+[CI](.github/workflows/ci.yml) runs on every push and pull request:
+
+- **Lint**: hadolint for the Dockerfile, ShellCheck for the scripts, actionlint for the workflows.
+- **Build and smoke test** on `amd64` and `arm64`, both on native runners.
+- **Vulnerability scan** with Trivy: fails on HIGH or CRITICAL findings in the image's Alpine packages that have a fix available. nginx itself and the two modules are compiled from source, so they are not covered by the scan; keep them current through the pinned versions above.
+
+[Dependabot](.github/dependabot.yml) opens weekly pull requests for new versions of the GitHub Actions, the Alpine base image and the test dependencies.
 
 ## Differences from the official image
 

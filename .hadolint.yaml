@@ -1,0 +1,4 @@
+ignored:
+  # Pinning apk package versions breaks the build as soon as Alpine replaces a
+  # package with a security fix: old versions are removed from the repository.
+  - DL3018
