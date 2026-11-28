@@ -189,14 +189,31 @@ access_log /var/log/nginx/access.log json;
 
 ## Releasing
 
-Pushing a version tag publishes the image to GitHub Container Registry:
+Pushing a version tag publishes the image to GitHub Container Registry and, once it is set up, to Docker Hub:
 
 ```sh
 git tag v1.31.10
 git push origin v1.31.10
 ```
 
-The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64` and `arm64` and pushes it with an SBOM and build provenance attached.
+The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64` and `arm64` and pushes it to every configured registry with an SBOM and build provenance attached. Both registries always get the same image and the same tags.
+
+### Docker Hub
+
+1. On Docker Hub, create the repository (for example `nginx`) and a personal access token with **Read & Write** access: *Account settings* → *Personal access tokens*.
+2. In this GitHub repository, open *Settings* → *Secrets and variables* → *Actions* and add:
+
+   | Name | Kind | Value |
+   |---|---|---|
+   | `DOCKERHUB_USERNAME` | variable or secret | Docker Hub user name |
+   | `DOCKERHUB_TOKEN` | secret | the access token |
+   | `DOCKERHUB_IMAGE` | variable, optional | repository to push to, such as `myorg/nginx`; defaults to `<DOCKERHUB_USERNAME>/nginx` |
+
+3. Push a release tag, or run the *Release* workflow manually to publish the current release there too.
+
+With neither `DOCKERHUB_USERNAME` nor `DOCKERHUB_TOKEN` set, releases go to GHCR only and the run shows a warning. Setting only one of them fails the release, so a typo cannot silently skip Docker Hub.
+
+CI also logs in to Docker Hub with the same credentials when they are set, which lifts the anonymous pull limit for the Alpine base image.
 
 ### Version tags
 
@@ -212,7 +229,7 @@ The workflow refuses a release tag that does not match `NGINX_VERSION` in the Do
 
 ### Weekly security rebuild
 
-Every Monday the workflow scans the latest published release. If any of its Alpine packages has a fix available, that release is rebuilt from the same source with current packages, tested, and republished under the same image tags. If nothing needs fixing, nothing is published.
+Every Monday the workflow scans the latest published release. If any of its Alpine packages has a fix available, that release is rebuilt from the same source with current packages, tested, and republished under the same image tags on every registry. If nothing needs fixing, nothing is published.
 
 Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`ghcr.io/rtlbd/nginx@sha256:...`).
 
