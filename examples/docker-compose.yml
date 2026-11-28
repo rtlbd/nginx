@@ -1,0 +1,21 @@
+# Hardened example: non-root, read-only root filesystem, no capabilities.
+services:
+  nginx:
+    image: ghcr.io/rtlbd/nginx:latest
+    restart: unless-stopped
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"   # HTTP/3 (QUIC)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+    volumes:
+      # Site configuration: every *.conf in this directory is loaded.
+      - ./conf.d:/etc/nginx/conf.d:ro
+      # Certificates, readable by UID 101.
+      - ./certs:/etc/nginx/certs:ro
+      # Static files, if nginx serves any.
+      - ./html:/usr/share/nginx/html:ro
