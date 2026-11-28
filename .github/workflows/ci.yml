@@ -1,0 +1,46 @@
+name: CI
+
+# Builds the image and runs the smoke test. Nothing is published from here.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # A pull request from a branch of this repository is already covered by
+    # the push event.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: nginx:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install HTTP/3 test client
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet -r tests/requirements.txt
+
+      - name: Smoke test
+        env:
+          PYTHON: .venv/bin/python
+          REQUIRE_HTTP3: '1'
+        run: tests/smoke.sh nginx:ci

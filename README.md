@@ -1,1 +1,230 @@
 # nginx
+
+A small, hardened nginx image built from source: HTTP/1.1, HTTP/2 and HTTP/3 (QUIC) on the standard ports, running entirely as a non-root user.
+
+```sh
+docker run -d --name nginx \
+  -p 80:80/tcp -p 443:443/tcp -p 443:443/udp \
+  ghcr.io/rtlbd/nginx:latest
+```
+
+Open `https://localhost/`. With no certificate mounted the image generates a self-signed one, so the browser will warn; see [Certificates](#certificates).
+
+## Features
+
+### Protocols
+
+| | |
+|---|---|
+| **HTTP/1.1, HTTP/2, HTTP/3** | All three on every HTTPS site. HTTP/3 is advertised to browsers through the `Alt-Svc` header. |
+| **QUIC** | UDP 443 with `reuseport` and generic segmentation offload (`quic_gso`). |
+| **TLS 1.2 and 1.3 only** | Modern AEAD cipher suites; older protocols are refused. |
+| **Post-quantum key exchange** | `X25519MLKEM768` hybrid group is preferred, with classical fallbacks. |
+| **HTTP → HTTPS redirect** | Port 80 answers with `308` to the same URL on HTTPS. |
+| **IPv4 and IPv6** | IPv6 listeners are enabled automatically when the container has IPv6. |
+
+Ports: `80/tcp`, `443/tcp`, `443/udp`.
+
+### Security
+
+- **Non-root.** Master and worker processes run as UID/GID `101` (`nginx`). There is no root process in the container at any point.
+- **Read-only root filesystem.** Only `/tmp` has to be writable.
+- **No capabilities needed.** Runs with `--cap-drop=ALL` and `--security-opt no-new-privileges`.
+- **No version disclosure.** `server_tokens off`, and the `Server` header is removed completely.
+- **Security headers** as a snippet: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`; HSTS as a separate opt-in snippet.
+- **Rate and connection limits** per client IP, ready to switch on with one `include`.
+- **Strict catch-all server** example that refuses the TLS handshake for unknown host names.
+- **Pinned sources.** The nginx tarball is verified by SHA-256 and the modules are pinned to full git commits.
+- **Small.** About 32 MB, Alpine based.
+
+### Performance
+
+- **Brotli** and **gzip** compression, including pre-compressed `.br` / `.gz` files.
+- `sendfile`, `tcp_nopush`, long keep-alives, open-file cache, PCRE JIT.
+- One worker per CPU core, 4096 connections per worker.
+- TLS session cache shared between workers.
+
+### Operations
+
+- **Health check built in.** `HEALTHCHECK` uses an internal listener on `127.0.0.1:8080`, so it keeps working whatever site configuration you mount. `stub_status` is on the same listener at `/nginx_status`.
+- **Works out of the box.** A self-signed certificate is generated at start-up if none is mounted.
+- **Environment templates.** `/etc/nginx/templates/*.template` files are rendered with `envsubst` into `/etc/nginx/conf.d/`.
+- **Start-up hooks.** Executable `*.sh` files in `/docker-entrypoint.d/` run before nginx.
+- **Logs to stdout/stderr**, with an optional JSON access-log format.
+- **Graceful shutdown** on `docker stop` (`SIGQUIT`).
+- **Multi-arch.** `linux/amd64` and `linux/arm64`.
+
+### Compiled-in modules
+
+`http_ssl`, `http_v2`, `http_v3`, `http_realip`, `http_gzip_static`, `http_gunzip`, `http_stub_status`, `http_auth_request`, `http_addition`, `http_sub`, `http_slice`, `http_secure_link`, `stream`, `stream_ssl`, `stream_ssl_preread`, `stream_realip`, plus the third-party [`ngx_brotli`](https://github.com/google/ngx_brotli) and [`headers-more`](https://github.com/openresty/headers-more-nginx-module).
+
+## Running it hardened
+
+```yaml
+services:
+  nginx:
+    image: ghcr.io/rtlbd/nginx:latest
+    restart: unless-stopped
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"   # HTTP/3 (QUIC)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./conf.d:/etc/nginx/conf.d:ro
+      - ./certs:/etc/nginx/certs:ro
+```
+
+The same file is in [`examples/docker-compose.yml`](examples/docker-compose.yml).
+
+### Binding ports 80 and 443 without root
+
+Docker allows unprivileged processes to bind low ports inside a container's own network namespace, so the default bridge network and Compose need nothing extra.
+
+Two setups do need a setting:
+
+- **Host networking** (`--network host`): the host's own limit applies. Set `net.ipv4.ip_unprivileged_port_start=0` on the host.
+- **Kubernetes**: add the sysctl to the pod.
+
+  ```yaml
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    sysctls:
+      - name: net.ipv4.ip_unprivileged_port_start
+        value: "0"
+  ```
+
+### HTTP/3 checklist
+
+- Publish **UDP** 443 as well as TCP 443, and open it in the firewall or security group.
+- The `Alt-Svc` header must name the port clients connect to. If you publish a different port (for example `-p 8443:443/udp`), edit [`snippets/http3.conf`](rootfs/etc/nginx/snippets/http3.conf) to match.
+- Browsers only switch to HTTP/3 with a certificate they trust. A self-signed certificate keeps them on HTTP/2.
+
+## Configuration
+
+| Path | Purpose |
+|---|---|
+| `/etc/nginx/nginx.conf` | Main configuration: TLS, compression, logging, limits. |
+| `/etc/nginx/conf.d/*.conf` | Your sites. The image ships `default.conf`; replace it. |
+| `/etc/nginx/snippets/` | Reusable pieces to `include` (below). |
+| `/etc/nginx/certs/` | Certificates. |
+| `/etc/nginx/templates/` | `*.template` files rendered into `conf.d` at start-up. |
+| `/usr/share/nginx/html/` | Static files of the default site. |
+| `/docker-entrypoint.d/` | Start-up scripts. |
+
+### Snippets
+
+| Snippet | Use in | What it does |
+|---|---|---|
+| `snippets/http3.conf` | `server` | `Alt-Svc` header announcing HTTP/3. |
+| `snippets/security-headers.conf` | `server` | `nosniff`, frame and referrer policies. |
+| `snippets/hsts.conf` | `server` | `Strict-Transport-Security` for one year. |
+| `snippets/rate-limit.conf` | `server` / `location` | 20 requests/s (burst 40) and 50 connections per IP. |
+| `snippets/proxy.conf` | `location` | Reverse-proxy headers and WebSocket upgrade. |
+| `snippets/static-cache.conf` | `location` | One-year immutable caching for fingerprinted assets. |
+
+`add_header_inherit merge` is set globally, so headers from these snippets are kept when a `location` adds its own.
+
+### Adding a site
+
+Start from [`examples/site.conf`](examples/site.conf) (reverse proxy) and [`examples/catch-all.conf`](examples/catch-all.conf) (strict default server). One rule matters for HTTP/3:
+
+> `reuseport` may be given only once per address and port. The default server carries it; every other site uses plain `listen 443 quic;`.
+
+### Certificates
+
+The default site reads `/etc/nginx/certs/fullchain.pem` and `/etc/nginx/certs/privkey.pem`. Mount your own there; they must be readable by UID 101.
+
+```sh
+docker run -d -p 80:80 -p 443:443/tcp -p 443:443/udp \
+  -v /path/to/certs:/etc/nginx/certs:ro \
+  ghcr.io/rtlbd/nginx:latest
+```
+
+If both files are missing, a self-signed certificate is created at start-up. With a read-only root filesystem that needs a writable `/etc/nginx/certs`, for example `--tmpfs /etc/nginx/certs:uid=101,gid=101`.
+
+After renewing a certificate, reload without dropping connections:
+
+```sh
+docker exec nginx nginx -s reload
+```
+
+### Environment variables
+
+| Variable | Default | Effect |
+|---|---|---|
+| `NGINX_SELF_SIGNED_CN` | `localhost` | Host name in the generated self-signed certificate. |
+| `NGINX_ENTRYPOINT_QUIET_LOGS` | unset | Set to `1` to silence start-up script output. |
+| `NGINX_ENVSUBST_TEMPLATE_DIR` | `/etc/nginx/templates` | Where templates are read from. |
+| `NGINX_ENVSUBST_OUTPUT_DIR` | `/etc/nginx/conf.d` | Where rendered files are written. |
+| `NGINX_ENVSUBST_TEMPLATE_SUFFIX` | `.template` | Suffix stripped from template names. |
+
+In templates, `${NAME}` is replaced only when `NAME` is set in the environment, so nginx's own variables (`$host`, `$uri`) are left alone.
+
+### JSON access logs
+
+```nginx
+access_log /var/log/nginx/access.log json;
+```
+
+## Releasing
+
+Pushing a version tag publishes the image to GitHub Container Registry:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test, then builds for `amd64` and `arm64` and pushes it with an SBOM and build provenance attached.
+
+| Git tag | Image tags |
+|---|---|
+| `v1.2.3` | `1.2.3`, `1.2`, `1`, `latest`, `nginx-<nginx version>` |
+| `v1.2.3-rc.1` | `1.2.3-rc.1` only |
+
+The image version is independent of the nginx version; the `nginx-<version>` tag and the `NGINX_VERSION` environment variable in the image tell you which nginx is inside.
+
+The first publish creates the package as **private**. To make it pullable without login, open the package on GitHub → *Package settings* → *Change visibility*.
+
+## Upgrading nginx
+
+All versions are build arguments at the top of the [`Dockerfile`](Dockerfile):
+
+| Argument | What to set |
+|---|---|
+| `ALPINE_VERSION` | Alpine release. |
+| `NGINX_VERSION` | Version from <https://nginx.org/en/download.html> (in both build stages). |
+| `NGINX_SHA256` | `sha256sum` of that `nginx-<version>.tar.gz`. |
+| `NGX_BROTLI_COMMIT` | Full commit of `google/ngx_brotli`. |
+| `HEADERS_MORE_COMMIT` | Full commit of `openresty/headers-more-nginx-module`. |
+
+Change them, push, let CI pass, then tag a release.
+
+## Development
+
+```sh
+docker build -t nginx:dev .
+tests/smoke.sh nginx:dev
+```
+
+The smoke test starts the image read-only with all capabilities dropped and checks the user, all three HTTP versions, compression, headers, the health check and graceful shutdown. The HTTP/3 check needs `pip install -r tests/requirements.txt`; without it that one check is skipped.
+
+[CI](.github/workflows/ci.yml) runs the same build and test on every push and pull request.
+
+## Differences from the official image
+
+| | Official `nginx` | This image |
+|---|---|---|
+| User | root master, `nginx` workers | everything as UID 101 |
+| HTTP/3 | compiled in, not configured | configured on the default site |
+| Brotli, headers-more | not included | compiled in |
+| `Server` header | `nginx` | removed |
+| Read-only root filesystem | needs extra mounts | needs only `/tmp` |
+| pid and temp files | `/var/run`, `/var/cache/nginx` | `/tmp` |
+| Dynamic modules (njs, GeoIP, image filter, XSLT, ACME) | available in the full variant | not included |

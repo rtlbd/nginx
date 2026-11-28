@@ -1,0 +1,79 @@
+name: Release
+
+# Pushing a version tag (v1.2.3) builds the image for amd64 and arm64 and
+# publishes it to ghcr.io/<owner>/<repository>.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-qemu-action@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Read the nginx version from the Dockerfile
+        id: nginx
+        run: echo "version=$(sed -n 's/^ARG NGINX_VERSION=//p' Dockerfile | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      # The amd64 image is tested before anything is pushed. Its layers are
+      # reused from the build cache by the publishing step below.
+      - name: Build image for testing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: nginx:release-test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install HTTP/3 test client
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet -r tests/requirements.txt
+
+      - name: Smoke test
+        env:
+          PYTHON: .venv/bin/python
+          REQUIRE_HTTP3: '1'
+        run: tests/smoke.sh nginx:release-test
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # v1.2.3 -> 1.2.3, 1.2, 1, latest, nginx-<nginx version>.
+      # Pre-release tags (v1.2.3-rc.1) only get their own tag.
+      - name: Compute image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=nginx-${{ steps.nginx.outputs.version }},enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Build and publish
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
