@@ -1,7 +1,7 @@
 # Hardened example: non-root, read-only root filesystem, no capabilities.
 services:
   nginx:
-    image: ghcr.io/rtlbd/nginx:latest   # or imzami/nginx:latest from Docker Hub
+    image: imzami/nginx:latest   # or ghcr.io/rtlbd/nginx:latest
     restart: unless-stopped
     ports:
       - "80:80/tcp"
