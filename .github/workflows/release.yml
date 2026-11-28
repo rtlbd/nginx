@@ -202,7 +202,6 @@ jobs:
         with:
           image-ref: nginx:release-test
           scanners: vuln
-          severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
 

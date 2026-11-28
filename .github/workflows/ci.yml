@@ -86,8 +86,11 @@ jobs:
           REQUIRE_HTTP3: '1'
         run: tests/smoke.sh nginx:ci
 
-      # Fails on HIGH or CRITICAL vulnerabilities in the image's Alpine
-      # packages when a fixed package exists. The packages are the same on
+      # Fails on any vulnerability in the image's Alpine packages that has a
+      # fixed package, whatever its severity: the build upgrades every
+      # package, so a fixable finding means the image is not current.
+      # Severities differ between scanners (Trivy and Docker Scout rate some
+      # CVEs differently), so filtering by severity would let some through. The packages are the same on
       # both architectures, so one scan is enough.
       - name: Scan image for known vulnerabilities
         if: matrix.arch == 'amd64'
@@ -95,6 +98,5 @@ jobs:
         with:
           image-ref: nginx:ci
           scanners: vuln
-          severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
