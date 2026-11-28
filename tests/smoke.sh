@@ -47,7 +47,8 @@ docker run --detach --name "$name" \
     --publish "127.0.0.1:${https_port}:443/udp" \
     "$image" >/dev/null
 
-for _ in $(seq 1 30); do
+# Up to 30 seconds: start-up under QEMU emulation (arm/v7 in CI) is slow.
+for _ in $(seq 1 60); do
     fetch --output /dev/null "http://127.0.0.1:${http_port}/healthz" 2>/dev/null && break
     sleep 0.5
 done

@@ -13,7 +13,7 @@
 ![HTTP/3](https://img.shields.io/badge/HTTP%2F3-QUIC-success)
 ![HTTP/2](https://img.shields.io/badge/HTTP%2F2-enabled-success)
 ![Non-root](https://img.shields.io/badge/runs%20as-non--root-success)
-![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-informational)
+![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64%20%7C%20arm%2Fv7-informational)
 ![Base](https://img.shields.io/badge/base-Alpine-0D597F?logo=alpinelinux&logoColor=white)
 ![Vulnerability scan](https://img.shields.io/badge/scanned%20by-Trivy-1904DA)
 [![Dependabot](https://img.shields.io/badge/Dependabot-enabled-025E8C?logo=dependabot)](.github/dependabot.yml)
@@ -77,7 +77,7 @@ Ports: `80/tcp`, `443/tcp`, `443/udp`.
 - **Start-up hooks.** Executable `*.sh` files in `/docker-entrypoint.d/` run before nginx.
 - **Logs to stdout/stderr**, with an optional JSON access-log format.
 - **Graceful shutdown** on `docker stop` (`SIGQUIT`).
-- **Multi-arch.** `linux/amd64` and `linux/arm64`.
+- **Multi-arch.** `linux/amd64`, `linux/arm64` and `linux/arm/v7` (32-bit ARM, such as a Raspberry Pi with a 32-bit OS).
 
 ### Compiled-in modules
 
@@ -206,7 +206,7 @@ git tag v1.31.10
 git push origin v1.31.10
 ```
 
-The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64` and `arm64` and pushes it to every configured registry with an SBOM and build provenance attached. Both registries always get the same image and the same tags.
+The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64`, `arm64` and `arm/v7` and pushes it to every configured registry with an SBOM and build provenance attached. Both registries always get the same image and the same tags.
 
 ### Docker Hub
 
@@ -275,7 +275,7 @@ The smoke test starts the image read-only with all capabilities dropped and chec
 [CI](.github/workflows/ci.yml) runs on every push and pull request:
 
 - **Lint**: hadolint for the Dockerfile, ShellCheck for the scripts, actionlint for the workflows.
-- **Build and smoke test** on `amd64` and `arm64`, both on native runners.
+- **Build and smoke test** on `amd64` and `arm64` on native runners, and on `arm/v7` under QEMU emulation.
 - **Vulnerability scan** with Trivy: fails on any finding in the image's Alpine packages that has a fix available, whatever its severity. The build runs `apk upgrade`, so every fixed package Alpine has published is in the image. nginx itself and the two modules are compiled from source, so they are not covered by the scan; keep them current through the pinned versions above.
 
 [Dependabot](.github/dependabot.yml) opens weekly pull requests for new versions of the GitHub Actions, the Alpine base image and the test dependencies.
