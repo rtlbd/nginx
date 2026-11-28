@@ -1,5 +1,20 @@
 # nginx
 
+[![CI](https://github.com/rtlbd/nginx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rtlbd/nginx/actions/workflows/ci.yml)
+[![Release](https://github.com/rtlbd/nginx/actions/workflows/release.yml/badge.svg)](https://github.com/rtlbd/nginx/actions/workflows/release.yml)
+[![Version](https://img.shields.io/github/v/tag/rtlbd/nginx?sort=date&include_prereleases&label=version)](https://github.com/rtlbd/nginx/tags)
+[![GHCR](https://img.shields.io/badge/ghcr.io-rtlbd%2Fnginx-blue?logo=docker&logoColor=white)](https://github.com/rtlbd/nginx/pkgs/container/nginx)
+[![License](https://img.shields.io/github/license/rtlbd/nginx)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/rtlbd/nginx/main)](https://github.com/rtlbd/nginx/commits/main)
+
+![HTTP/3](https://img.shields.io/badge/HTTP%2F3-QUIC-success)
+![HTTP/2](https://img.shields.io/badge/HTTP%2F2-enabled-success)
+![Non-root](https://img.shields.io/badge/runs%20as-non--root-success)
+![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-informational)
+![Base](https://img.shields.io/badge/base-Alpine-0D597F?logo=alpinelinux&logoColor=white)
+![Vulnerability scan](https://img.shields.io/badge/scanned%20by-Trivy-1904DA)
+[![Dependabot](https://img.shields.io/badge/Dependabot-enabled-025E8C?logo=dependabot)](.github/dependabot.yml)
+
 A small, hardened nginx image built from source: HTTP/1.1, HTTP/2 and HTTP/3 (QUIC) on the standard ports, running entirely as a non-root user.
 
 ```sh
