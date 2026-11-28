@@ -3,7 +3,10 @@
 [![CI](https://github.com/rtlbd/nginx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rtlbd/nginx/actions/workflows/ci.yml)
 [![Release](https://github.com/rtlbd/nginx/actions/workflows/release.yml/badge.svg)](https://github.com/rtlbd/nginx/actions/workflows/release.yml)
 [![Version](https://img.shields.io/github/v/tag/rtlbd/nginx?sort=date&include_prereleases&label=version)](https://github.com/rtlbd/nginx/tags)
-[![GHCR](https://img.shields.io/badge/ghcr.io-rtlbd%2Fnginx-blue?logo=docker&logoColor=white)](https://github.com/rtlbd/nginx/pkgs/container/nginx)
+[![GHCR](https://img.shields.io/badge/ghcr.io-rtlbd%2Fnginx-blue?logo=github&logoColor=white)](https://github.com/rtlbd/nginx/pkgs/container/nginx)
+[![Docker Hub](https://img.shields.io/badge/docker.io-imzami%2Fnginx-blue?logo=docker&logoColor=white)](https://hub.docker.com/r/imzami/nginx)
+[![Docker pulls](https://img.shields.io/docker/pulls/imzami/nginx?logo=docker&logoColor=white)](https://hub.docker.com/r/imzami/nginx)
+[![Image size](https://img.shields.io/docker/image-size/imzami/nginx/latest?logo=docker&logoColor=white)](https://hub.docker.com/r/imzami/nginx/tags)
 [![License](https://img.shields.io/github/license/rtlbd/nginx)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/rtlbd/nginx/main)](https://github.com/rtlbd/nginx/commits/main)
 
@@ -24,6 +27,17 @@ docker run -d --name nginx \
 ```
 
 Open `https://localhost/`. With no certificate mounted the image generates a self-signed one, so the browser will warn; see [Certificates](#certificates).
+
+The same image is on Docker Hub, with the same tags:
+
+| Registry | Image |
+|---|---|
+| GitHub Container Registry | `ghcr.io/rtlbd/nginx` |
+| Docker Hub | `imzami/nginx` (`docker.io/imzami/nginx`) |
+
+```sh
+docker pull imzami/nginx:latest
+```
 
 ## Features
 
@@ -200,14 +214,16 @@ The [release workflow](.github/workflows/release.yml) builds the image, runs the
 
 ### Docker Hub
 
-1. On Docker Hub, create the repository (for example `nginx`) and a personal access token with **Read & Write** access: *Account settings* → *Personal access tokens*.
+Releases go to [`imzami/nginx`](https://hub.docker.com/r/imzami/nginx). To set it up:
+
+1. On Docker Hub, create the repository `nginx` under `imzami` and a personal access token with **Read & Write** access: *Account settings* → *Personal access tokens*.
 2. In this GitHub repository, open *Settings* → *Secrets and variables* → *Actions* and add:
 
    | Name | Kind | Value |
    |---|---|---|
-   | `DOCKERHUB_USERNAME` | variable or secret | Docker Hub user name |
+   | `DOCKERHUB_USERNAME` | variable or secret | `imzami` |
    | `DOCKERHUB_TOKEN` | secret | the access token |
-   | `DOCKERHUB_IMAGE` | variable, optional | repository to push to, such as `myorg/nginx`; defaults to `<DOCKERHUB_USERNAME>/nginx` |
+   | `DOCKERHUB_IMAGE` | variable, optional | only to push somewhere else, such as `myorg/nginx`; defaults to `<DOCKERHUB_USERNAME>/nginx`, here `imzami/nginx` |
 
 3. Push a release tag, or run the *Release* workflow manually to publish the current release there too.
 
@@ -231,7 +247,7 @@ The workflow refuses a release tag that does not match `NGINX_VERSION` in the Do
 
 Every Monday the workflow scans the latest published release. If any of its Alpine packages has a fix available, that release is rebuilt from the same source with current packages, tested, and republished under the same image tags on every registry. If nothing needs fixing, nothing is published.
 
-Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`ghcr.io/rtlbd/nginx@sha256:...`).
+Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`ghcr.io/rtlbd/nginx@sha256:...` or `imzami/nginx@sha256:...`; both registries carry the same digest).
 
 To rebuild on demand, run the *Release* workflow manually from the Actions tab; that always rebuilds the latest release.
 
