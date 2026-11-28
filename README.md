@@ -177,18 +177,31 @@ access_log /var/log/nginx/access.log json;
 Pushing a version tag publishes the image to GitHub Container Registry:
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.31.10
+git push origin v1.31.10
 ```
 
 The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64` and `arm64` and pushes it with an SBOM and build provenance attached.
 
+### Version tags
+
+A release tag is the nginx version, `v<nginx version>`. For another release of the same nginx (a configuration fix, for example) append a revision number: `v1.31.10-1`, then `v1.31.10-2`.
+
 | Git tag | Image tags |
 |---|---|
-| `v1.2.3` | `1.2.3`, `1.2`, `1`, `latest`, `nginx-<nginx version>` |
-| `v1.2.3-rc.1` | `1.2.3-rc.1` only |
+| `v1.31.10` | `1.31.10`, `1.31`, `1`, `latest` |
+| `v1.31.10-2` | `1.31.10-2`, `1.31.10`, `1.31`, `1`, `latest` |
+| `v1.31.11-rc.1` (anything else) | `1.31.11-rc.1` only |
 
-The image version is independent of the nginx version; the `nginx-<version>` tag and the `NGINX_VERSION` environment variable in the image tell you which nginx is inside.
+The workflow refuses a release tag that does not match `NGINX_VERSION` in the Dockerfile.
+
+### Weekly security rebuild
+
+Every Monday the workflow scans the latest published release. If any of its Alpine packages has a fix available, that release is rebuilt from the same source with current packages, tested, and republished under the same image tags. If nothing needs fixing, nothing is published.
+
+Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`ghcr.io/rtlbd/nginx@sha256:...`).
+
+To rebuild on demand, run the *Release* workflow manually from the Actions tab; that always rebuilds the latest release.
 
 The first publish creates the package as **private**. To make it pullable without login, open the package on GitHub → *Package settings* → *Change visibility*.
 
@@ -204,7 +217,7 @@ All versions are set at the top of the [`Dockerfile`](Dockerfile):
 | `NGX_BROTLI_COMMIT` | Full commit of `google/ngx_brotli`. |
 | `HEADERS_MORE_COMMIT` | Full commit of `openresty/headers-more-nginx-module`. |
 
-Change them, push, let CI pass, then tag a release.
+Change them, push, let CI pass, then tag a release with the new nginx version.
 
 ## Development
 
@@ -234,3 +247,9 @@ The smoke test starts the image read-only with all capabilities dropped and chec
 | Read-only root filesystem | needs extra mounts | needs only `/tmp` |
 | pid and temp files | `/var/run`, `/var/cache/nginx` | `/tmp` |
 | Dynamic modules (njs, GeoIP, image filter, XSLT, ACME) | available in the full variant | not included |
+
+## License
+
+The files in this repository are released under the [MIT License](LICENSE).
+
+The image contains software under its own licenses, among others nginx (BSD-2-Clause), ngx_brotli (BSD-2-Clause), Brotli (MIT), headers-more (BSD-2-Clause), OpenSSL (Apache-2.0) and the Alpine Linux packages.
