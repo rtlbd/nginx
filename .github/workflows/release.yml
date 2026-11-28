@@ -14,10 +14,10 @@ name: Release
 #
 # Docker Hub (Settings -> Secrets and variables -> Actions):
 #   DOCKERHUB_USERNAME  Docker Hub user that logs in. A variable or a secret.
-#   DOCKERHUB_TOKEN     Personal access token of that user, Read & Write. Secret.
+#   DOCKERHUB_PASSWORD  Password of that user. Secret.
 #   DOCKERHUB_IMAGE     Optional variable: repository to push to, for example
 #                       myorg/nginx. Defaults to <DOCKERHUB_USERNAME>/nginx.
-# With neither DOCKERHUB_USERNAME nor DOCKERHUB_TOKEN set, only GHCR is used.
+# With neither DOCKERHUB_USERNAME nor DOCKERHUB_PASSWORD set, only GHCR is used.
 on:
   push:
     tags: ['v*']
@@ -139,16 +139,16 @@ jobs:
         id: registries
         env:
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
           DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
         run: |
           images="$IMAGE"
           dockerhub=false
-          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_PASSWORD" ]; then
             images="$images"$'\n'"docker.io/${DOCKERHUB_IMAGE:-$DOCKERHUB_USERNAME/nginx}"
             dockerhub=true
-          elif [ -n "$DOCKERHUB_USERNAME" ] || [ -n "$DOCKERHUB_TOKEN" ]; then
-            echo "::error::Set both DOCKERHUB_USERNAME and DOCKERHUB_TOKEN to publish to Docker Hub, or neither to skip it"
+          elif [ -n "$DOCKERHUB_USERNAME" ] || [ -n "$DOCKERHUB_PASSWORD" ]; then
+            echo "::error::Set both DOCKERHUB_USERNAME and DOCKERHUB_PASSWORD to publish to Docker Hub, or neither to skip it"
             exit 1
           else
             echo "::warning::Docker Hub credentials are not set; publishing to GHCR only"
@@ -171,7 +171,7 @@ jobs:
         uses: docker/login-action@v4
         with:
           username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          password: ${{ secrets.DOCKERHUB_PASSWORD }}
 
       # The amd64 image is tested and scanned before anything is pushed. It
       # is built without a layer cache, so a release always contains the

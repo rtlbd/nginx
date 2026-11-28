@@ -216,18 +216,18 @@ The [release workflow](.github/workflows/release.yml) builds the image, runs the
 
 Releases go to [`imzami/nginx`](https://hub.docker.com/r/imzami/nginx). To set it up:
 
-1. On Docker Hub, create the repository `nginx` under `imzami` and a personal access token with **Read & Write** access: *Account settings* → *Personal access tokens*.
+1. On Docker Hub, create the repository `nginx` under `imzami`.
 2. In this GitHub repository, open *Settings* → *Secrets and variables* → *Actions* and add:
 
    | Name | Kind | Value |
    |---|---|---|
    | `DOCKERHUB_USERNAME` | variable or secret | `imzami` |
-   | `DOCKERHUB_TOKEN` | secret | the access token |
+   | `DOCKERHUB_PASSWORD` | secret | the Docker Hub password of that user |
    | `DOCKERHUB_IMAGE` | variable, optional | only to push somewhere else, such as `myorg/nginx`; defaults to `<DOCKERHUB_USERNAME>/nginx`, here `imzami/nginx` |
 
 3. Push a release tag, or run the *Release* workflow manually to publish the current release there too.
 
-With neither `DOCKERHUB_USERNAME` nor `DOCKERHUB_TOKEN` set, releases go to GHCR only and the run shows a warning. Setting only one of them fails the release, so a typo cannot silently skip Docker Hub.
+With neither `DOCKERHUB_USERNAME` nor `DOCKERHUB_PASSWORD` set, releases go to GHCR only and the run shows a warning. Setting only one of them fails the release, so a typo cannot silently skip Docker Hub.
 
 CI also logs in to Docker Hub with the same credentials when they are set, which lifts the anonymous pull limit for the Alpine base image.
 
