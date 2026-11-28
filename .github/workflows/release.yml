@@ -1,28 +1,133 @@
 name: Release
 
-# Pushing a version tag (v1.2.3) builds the image for amd64 and arm64 and
-# publishes it to ghcr.io/<owner>/<repository>.
+# Publishes the image to ghcr.io/<owner>/<repository> for amd64 and arm64.
+#
+# - Pushing a version tag builds and publishes that version.
+# - Every Monday the latest release is scanned. If any of its Alpine packages
+#   has a fix available, the release is rebuilt with current packages and
+#   republished under the same tags.
+# - A manual run rebuilds and republishes the latest release unconditionally.
+#
+# Release tags are v<nginx version>, optionally followed by -<revision> for
+# another build of the same nginx: v1.31.10, v1.31.10-1, v1.31.10-2.
 on:
   push:
     tags: ['v*']
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
-  publish:
+  plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      ref: ${{ steps.ref.outputs.ref }}
+      build: ${{ steps.decide.outputs.build }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # A tag push builds that tag. Scheduled and manual runs build the
+      # newest release tag; pre-release tags are never picked.
+      - name: Select the tag to build
+        id: ref
+        env:
+          RELEASE_TAG: '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$'
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            ref="$GITHUB_REF_NAME"
+          else
+            ref="$(git tag --list 'v*' --sort=-version:refname | grep -E "$RELEASE_TAG" | head -n 1 || true)"
+          fi
+          if [ -z "$ref" ]; then
+            echo "::error::No release tag found"
+            exit 1
+          fi
+          echo "Building $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "version=${ref#v}" >> "$GITHUB_OUTPUT"
+
+      # Any failure here (a fixable vulnerability, or the image cannot be
+      # read at all) leads to a rebuild.
+      - name: Scan the published image
+        id: published
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ steps.ref.outputs.version }}
+          scanners: vuln
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Decide whether to build
+        id: decide
+        env:
+          SCAN_OUTCOME: ${{ steps.published.outcome }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$SCAN_OUTCOME" = success ]; then
+            echo "The published image has no fixable vulnerabilities; nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+
+      # v1.31.10 or v1.31.10-2 -> 1.31.10-2, 1.31.10, 1.31, 1, latest
+      # anything else (v1.31.11-rc.1) -> 1.31.11-rc.1 only
+      # A release tag must name the nginx version the Dockerfile builds.
+      - name: Compute image tags
+        id: tags
+        env:
+          REF: ${{ needs.plan.outputs.ref }}
+        run: |
+          version="${REF#v}"
+          tags="$version"
+          if [[ "$REF" =~ ^v(([0-9]+)\.([0-9]+)\.[0-9]+)(-[0-9]+)?$ ]]; then
+            nginx="$(sed -n 's/^ARG NGINX_VERSION=//p' Dockerfile | head -n 1)"
+            if [ "${BASH_REMATCH[1]}" != "$nginx" ]; then
+              echo "::error::Tag $REF names nginx ${BASH_REMATCH[1]}, but the Dockerfile builds nginx $nginx"
+              exit 1
+            fi
+            tags="$version ${BASH_REMATCH[1]} ${BASH_REMATCH[2]}.${BASH_REMATCH[3]} ${BASH_REMATCH[2]} latest"
+          fi
+          {
+            echo "list<<EOF"
+            for tag in $tags; do echo "type=raw,value=$tag"; done | awk '!seen[$0]++'
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v4
 
       - uses: docker/setup-buildx-action@v4
-
-      - name: Read the nginx version from the Dockerfile
-        id: nginx
-        run: echo "version=$(sed -n 's/^ARG NGINX_VERSION=//p' Dockerfile | head -n 1)" >> "$GITHUB_OUTPUT"
 
       # The amd64 image is tested and scanned before anything is pushed. It
       # is built without a layer cache, so a release always contains the
@@ -63,18 +168,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # v1.2.3 -> 1.2.3, 1.2, 1, latest, nginx-<nginx version>.
-      # Pre-release tags (v1.2.3-rc.1) only get their own tag.
-      - name: Compute image tags and labels
+      # "context: git" takes the commit for the image labels from the
+      # checked-out release tag rather than from the branch a scheduled run
+      # started on.
+      - name: Compute image labels
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-            type=raw,value=nginx-${{ steps.nginx.outputs.version }},enable=${{ !contains(github.ref_name, '-') }}
+          context: git
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: ${{ steps.tags.outputs.list }}
 
       - name: Build and publish
         uses: docker/build-push-action@v7
