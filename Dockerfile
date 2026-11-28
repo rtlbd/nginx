@@ -99,7 +99,12 @@ ENV NGINX_VERSION=${NGINX_VERSION}
 
 # UID/GID 101 matches the official nginx images, so existing volume
 # ownership keeps working.
-RUN addgroup -g 101 -S nginx \
+#
+# "apk upgrade" matters: the Alpine base image is only rebuilt for Alpine
+# point releases, so the packages it ships (musl, zlib, ...) can be behind
+# the repository's security fixes. "apk add" alone would keep them.
+RUN apk upgrade --no-cache \
+    && addgroup -g 101 -S nginx \
     && adduser -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx -g nginx nginx \
     && apk add --no-cache \
         ca-certificates \
