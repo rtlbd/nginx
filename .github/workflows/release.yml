@@ -1,6 +1,7 @@
 name: Release
 
-# Publishes the image to ghcr.io/<owner>/<repository> for amd64 and arm64.
+# Publishes the image for amd64 and arm64 to GitHub Container Registry
+# (ghcr.io/<owner>/<repository>) and, when configured, to Docker Hub.
 #
 # - Pushing a version tag builds and publishes that version.
 # - Every Monday the latest release is scanned. If any of its Alpine packages
@@ -10,6 +11,13 @@ name: Release
 #
 # Release tags are v<nginx version>, optionally followed by -<revision> for
 # another build of the same nginx: v1.31.10, v1.31.10-1, v1.31.10-2.
+#
+# Docker Hub (Settings -> Secrets and variables -> Actions):
+#   DOCKERHUB_USERNAME  Docker Hub user that logs in. A variable or a secret.
+#   DOCKERHUB_PASSWORD  Password of that user. Secret.
+#   DOCKERHUB_IMAGE     Optional variable: repository to push to, for example
+#                       myorg/nginx. Defaults to <DOCKERHUB_USERNAME>/nginx.
+# With neither DOCKERHUB_USERNAME nor DOCKERHUB_PASSWORD set, only GHCR is used.
 on:
   push:
     tags: ['v*']
@@ -125,9 +133,45 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # GHCR always; Docker Hub when its credentials are set. Setting only one
+      # of the two is treated as a mistake rather than silently skipped.
+      - name: Select registries
+        id: registries
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+        run: |
+          images="$IMAGE"
+          dockerhub=false
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_PASSWORD" ]; then
+            images="$images"$'\n'"docker.io/${DOCKERHUB_IMAGE:-$DOCKERHUB_USERNAME/nginx}"
+            dockerhub=true
+          elif [ -n "$DOCKERHUB_USERNAME" ] || [ -n "$DOCKERHUB_PASSWORD" ]; then
+            echo "::error::Set both DOCKERHUB_USERNAME and DOCKERHUB_PASSWORD to publish to Docker Hub, or neither to skip it"
+            exit 1
+          else
+            echo "::warning::Docker Hub credentials are not set; publishing to GHCR only"
+          fi
+          {
+            echo "dockerhub=$dockerhub"
+            echo "images<<EOF"
+            echo "$images"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-qemu-action@v4
 
       - uses: docker/setup-buildx-action@v4
+
+      # Logging in before the first build also lifts Docker Hub's anonymous
+      # pull limit for the Alpine base image.
+      - name: Log in to Docker Hub
+        if: steps.registries.outputs.dockerhub == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PASSWORD }}
 
       # The amd64 image is tested and scanned before anything is pushed. It
       # is built without a layer cache, so a release always contains the
@@ -162,7 +206,8 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
 
-      - uses: docker/login-action@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -176,7 +221,7 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           context: git
-          images: ${{ env.IMAGE }}
+          images: ${{ steps.registries.outputs.images }}
           flavor: latest=false
           tags: ${{ steps.tags.outputs.list }}
 

@@ -3,7 +3,10 @@
 [![CI](https://github.com/rtlbd/nginx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rtlbd/nginx/actions/workflows/ci.yml)
 [![Release](https://github.com/rtlbd/nginx/actions/workflows/release.yml/badge.svg)](https://github.com/rtlbd/nginx/actions/workflows/release.yml)
 [![Version](https://img.shields.io/github/v/tag/rtlbd/nginx?sort=date&include_prereleases&label=version)](https://github.com/rtlbd/nginx/tags)
-[![GHCR](https://img.shields.io/badge/ghcr.io-rtlbd%2Fnginx-blue?logo=docker&logoColor=white)](https://github.com/rtlbd/nginx/pkgs/container/nginx)
+[![GHCR](https://img.shields.io/badge/ghcr.io-rtlbd%2Fnginx-blue?logo=github&logoColor=white)](https://github.com/rtlbd/nginx/pkgs/container/nginx)
+[![Docker Hub](https://img.shields.io/badge/docker.io-imzami%2Fnginx-blue?logo=docker&logoColor=white)](https://hub.docker.com/r/imzami/nginx)
+[![Docker pulls](https://img.shields.io/docker/pulls/imzami/nginx?logo=docker&logoColor=white)](https://hub.docker.com/r/imzami/nginx)
+[![Image size](https://img.shields.io/docker/image-size/imzami/nginx/latest?logo=docker&logoColor=white)](https://hub.docker.com/r/imzami/nginx/tags)
 [![License](https://img.shields.io/github/license/rtlbd/nginx)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/rtlbd/nginx/main)](https://github.com/rtlbd/nginx/commits/main)
 
@@ -24,6 +27,17 @@ docker run -d --name nginx \
 ```
 
 Open `https://localhost/`. With no certificate mounted the image generates a self-signed one, so the browser will warn; see [Certificates](#certificates).
+
+The same image is on Docker Hub, with the same tags:
+
+| Registry | Image |
+|---|---|
+| GitHub Container Registry | `ghcr.io/rtlbd/nginx` |
+| Docker Hub | `imzami/nginx` (`docker.io/imzami/nginx`) |
+
+```sh
+docker pull imzami/nginx:latest
+```
 
 ## Features
 
@@ -189,14 +203,33 @@ access_log /var/log/nginx/access.log json;
 
 ## Releasing
 
-Pushing a version tag publishes the image to GitHub Container Registry:
+Pushing a version tag publishes the image to GitHub Container Registry and, once it is set up, to Docker Hub:
 
 ```sh
 git tag v1.31.10
 git push origin v1.31.10
 ```
 
-The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64` and `arm64` and pushes it with an SBOM and build provenance attached.
+The [release workflow](.github/workflows/release.yml) builds the image, runs the smoke test and the vulnerability scan, then builds for `amd64` and `arm64` and pushes it to every configured registry with an SBOM and build provenance attached. Both registries always get the same image and the same tags.
+
+### Docker Hub
+
+Releases go to [`imzami/nginx`](https://hub.docker.com/r/imzami/nginx). To set it up:
+
+1. On Docker Hub, create the repository `nginx` under `imzami`.
+2. In this GitHub repository, open *Settings* → *Secrets and variables* → *Actions* and add:
+
+   | Name | Kind | Value |
+   |---|---|---|
+   | `DOCKERHUB_USERNAME` | variable or secret | `imzami` |
+   | `DOCKERHUB_PASSWORD` | secret | the Docker Hub password of that user |
+   | `DOCKERHUB_IMAGE` | variable, optional | only to push somewhere else, such as `myorg/nginx`; defaults to `<DOCKERHUB_USERNAME>/nginx`, here `imzami/nginx` |
+
+3. Push a release tag, or run the *Release* workflow manually to publish the current release there too.
+
+With neither `DOCKERHUB_USERNAME` nor `DOCKERHUB_PASSWORD` set, releases go to GHCR only and the run shows a warning. Setting only one of them fails the release, so a typo cannot silently skip Docker Hub.
+
+CI also logs in to Docker Hub with the same credentials when they are set, which lifts the anonymous pull limit for the Alpine base image.
 
 ### Version tags
 
@@ -212,9 +245,9 @@ The workflow refuses a release tag that does not match `NGINX_VERSION` in the Do
 
 ### Weekly security rebuild
 
-Every Monday the workflow scans the latest published release. If any of its Alpine packages has a fix available, that release is rebuilt from the same source with current packages, tested, and republished under the same image tags. If nothing needs fixing, nothing is published.
+Every Monday the workflow scans the latest published release. If any of its Alpine packages has a fix available, that release is rebuilt from the same source with current packages, tested, and republished under the same image tags on every registry. If nothing needs fixing, nothing is published.
 
-Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`ghcr.io/rtlbd/nginx@sha256:...`).
+Image tags therefore move to newer builds over time. To stay on one exact build, pin the image by digest (`ghcr.io/rtlbd/nginx@sha256:...` or `imzami/nginx@sha256:...`; both registries carry the same digest).
 
 To rebuild on demand, run the *Release* workflow manually from the Actions tab; that always rebuilds the latest release.
 
