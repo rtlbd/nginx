@@ -1,6 +1,8 @@
 name: CI
 
-# Builds the image and runs the smoke test. Nothing is published from here.
+# Lints the sources, builds the image for amd64 and arm64, runs the smoke test
+# on both and scans the image for known vulnerabilities. Nothing is published
+# from here.
 on:
   push:
     branches: ['**']
@@ -15,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  lint:
     # A pull request from a branch of this repository is already covered by
     # the push event.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -23,16 +25,43 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@v3.5.0
+
+      - name: Lint shell scripts
+        run: shellcheck rootfs/docker-entrypoint.sh rootfs/docker-entrypoint.d/*.sh tests/smoke.sh
+
+      - name: Lint workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+  build-and-test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    name: build-and-test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
       - uses: docker/setup-buildx-action@v4
 
+      # Built without a layer cache so that the image always contains the
+      # current Alpine packages, which is what the scan below should judge.
       - name: Build image
         uses: docker/build-push-action@v7
         with:
           context: .
           load: true
+          pull: true
           tags: nginx:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Install HTTP/3 test client
         run: |
@@ -44,3 +73,16 @@ jobs:
           PYTHON: .venv/bin/python
           REQUIRE_HTTP3: '1'
         run: tests/smoke.sh nginx:ci
+
+      # Fails on HIGH or CRITICAL vulnerabilities in the image's Alpine
+      # packages when a fixed package exists. The packages are the same on
+      # both architectures, so one scan is enough.
+      - name: Scan image for known vulnerabilities
+        if: matrix.arch == 'amd64'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: nginx:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'

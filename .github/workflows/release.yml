@@ -24,16 +24,18 @@ jobs:
         id: nginx
         run: echo "version=$(sed -n 's/^ARG NGINX_VERSION=//p' Dockerfile | head -n 1)" >> "$GITHUB_OUTPUT"
 
-      # The amd64 image is tested before anything is pushed. Its layers are
-      # reused from the build cache by the publishing step below.
+      # The amd64 image is tested and scanned before anything is pushed. It
+      # is built without a layer cache, so a release always contains the
+      # current Alpine packages. The publishing step below reuses these
+      # freshly built layers.
       - name: Build image for testing
         uses: docker/build-push-action@v7
         with:
           context: .
           load: true
+          pull: true
+          no-cache: true
           tags: nginx:release-test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Install HTTP/3 test client
         run: |
@@ -45,6 +47,15 @@ jobs:
           PYTHON: .venv/bin/python
           REQUIRE_HTTP3: '1'
         run: tests/smoke.sh nginx:release-test
+
+      - name: Scan image for known vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: nginx:release-test
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
 
       - uses: docker/login-action@v4
         with:
@@ -73,7 +84,5 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
           provenance: mode=max
           sbom: true
