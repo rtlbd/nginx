@@ -52,11 +52,17 @@ for _ in $(seq 1 30); do
     sleep 0.5
 done
 
+if [ "$(docker inspect --format '{{.State.Running}}' "$name")" != true ]; then
+    fail "container starts"
+    echo "the container exited during start-up" >&2
+    exit 1
+fi
+pass "container starts"
+
 build_info="$(docker exec "$name" nginx -V 2>&1)"
 http_base="http://127.0.0.1:${http_port}"
 https_base="https://127.0.0.1:${https_port}"
 
-check "container is running" test "$(docker inspect --format '{{.State.Running}}' "$name")" = true
 check "runs as UID 101, not root" test "$(docker exec "$name" id -u)" = 101
 check "master process is not root" test "$(docker exec "$name" stat -c %u /proc/1)" = 101
 check "configuration is valid" docker exec "$name" nginx -t
@@ -91,6 +97,10 @@ fi
 
 check "stops gracefully" docker stop --time 10 "$name"
 check "exit code is 0" test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" = 0
+
+# The run above has a read-only root filesystem, where the default site stays
+# on IPv4. This one may enable the IPv6 listeners, so it covers that path.
+check "starts with a writable root filesystem" docker run --rm "$image" nginx -t
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed" >&2

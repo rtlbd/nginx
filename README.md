@@ -21,7 +21,7 @@ Open `https://localhost/`. With no certificate mounted the image generates a sel
 | **TLS 1.2 and 1.3 only** | Modern AEAD cipher suites; older protocols are refused. |
 | **Post-quantum key exchange** | `X25519MLKEM768` hybrid group is preferred, with classical fallbacks. |
 | **HTTP → HTTPS redirect** | Port 80 answers with `308` to the same URL on HTTPS. |
-| **IPv4 and IPv6** | IPv6 listeners are enabled automatically when the container has IPv6. |
+| **IPv4 and IPv6** | The default site enables its IPv6 listeners automatically when the container has IPv6 (with a read-only root filesystem it stays on IPv4; list `[::]` in your own site files). |
 
 Ports: `80/tcp`, `443/tcp`, `443/udp`.
 

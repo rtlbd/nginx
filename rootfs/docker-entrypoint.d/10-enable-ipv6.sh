@@ -19,10 +19,10 @@ if [ ! -f /proc/net/if_inet6 ]; then
     exit 0
 fi
 
-if [ ! -w "$conf" ] || [ ! -w "$(dirname "$conf")" ]; then
+# Attempt the edit instead of testing for write access first: on a read-only
+# root filesystem the permission bits still say "writable".
+if sed -i 's/#ipv6# //' "$conf" 2>/dev/null; then
+    log "IPv6 listeners enabled in $conf"
+else
     log "$conf is read-only, listening on IPv4 only"
-    exit 0
 fi
-
-sed -i 's/#ipv6# //' "$conf"
-log "IPv6 listeners enabled in $conf"
