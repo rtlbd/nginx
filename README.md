@@ -15,7 +15,7 @@
 ![Non-root](https://img.shields.io/badge/runs%20as-non--root-success)
 ![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64%20%7C%20arm%2Fv7-informational)
 ![Base](https://img.shields.io/badge/base-Alpine-0D597F?logo=alpinelinux&logoColor=white)
-![Vulnerability scan](https://img.shields.io/badge/scanned%20by-Trivy-1904DA)
+![Vulnerability scan](https://img.shields.io/badge/scanned%20by-Trivy%20%7C%20Docker%20Scout-1904DA)
 [![Dependabot](https://img.shields.io/badge/Dependabot-enabled-025E8C?logo=dependabot)](.github/dependabot.yml)
 
 A small, hardened nginx image built from source: HTTP/1.1, HTTP/2 and HTTP/3 (QUIC) on the standard ports, running entirely as a non-root user.
@@ -277,6 +277,7 @@ The smoke test starts the image read-only with all capabilities dropped and chec
 - **Lint**: hadolint for the Dockerfile, ShellCheck for the scripts, actionlint for the workflows.
 - **Build and smoke test** on `amd64` and `arm64` on native runners, and on `arm/v7` under QEMU emulation.
 - **Vulnerability scan** with Trivy: fails on any finding in the image's Alpine packages that has a fix available, whatever its severity. The build runs `apk upgrade`, so every fixed package Alpine has published is in the image. nginx itself and the two modules are compiled from source, so they are not covered by the scan; keep them current through the pinned versions above.
+- **Docker Scout** scan with the same rule, when the Docker Hub credentials are set. Scout is what Docker Hub shows for the image and its data can differ from Trivy's, so both have to pass. The log also shows Scout's current report for the published image.
 
 [Dependabot](.github/dependabot.yml) opens weekly pull requests for new versions of the GitHub Actions, the Alpine base image and the test dependencies.
 

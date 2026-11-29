@@ -115,3 +115,32 @@ jobs:
           scanners: vuln
           ignore-unfixed: true
           exit-code: '1'
+
+      # Docker Scout uses its own vulnerability data, which can disagree with
+      # Trivy's (CVE-2026-107891 in musl was reported only by Scout). This is
+      # what Docker Hub shows for the image, so the build has to pass it too.
+      # Needs the Docker Hub credentials; skipped without them.
+      - name: Scan image with Docker Scout
+        if: matrix.arch == 'amd64' && env.DOCKERHUB_PASSWORD != ''
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: cves
+          image: local://nginx:ci
+          only-fixed: true
+          exit-code: true
+          write-comment: false
+          dockerhub-user: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ env.DOCKERHUB_PASSWORD }}
+
+      # Report only: what Docker Scout currently says about the published
+      # image, for comparison with the build above.
+      - name: Docker Scout report for the published image
+        if: matrix.arch == 'amd64' && env.DOCKERHUB_PASSWORD != ''
+        continue-on-error: true
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: cves
+          image: registry://docker.io/${{ vars.DOCKERHUB_IMAGE || format('{0}/nginx', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) }}:latest
+          write-comment: false
+          dockerhub-user: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ env.DOCKERHUB_PASSWORD }}
