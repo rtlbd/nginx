@@ -35,7 +35,7 @@ jobs:
         uses: hadolint/hadolint-action@v3.5.0
 
       - name: Lint shell scripts
-        run: shellcheck rootfs/docker-entrypoint.sh rootfs/docker-entrypoint.d/*.sh tests/smoke.sh
+        run: shellcheck rootfs/docker-entrypoint.sh rootfs/docker-entrypoint.d/*.sh tests/smoke.sh .github/scripts/*.sh
 
       - name: Lint workflows
         uses: docker://rhysd/actionlint:1.7.12
@@ -126,30 +126,25 @@ jobs:
       # Docker Scout uses its own vulnerability data, which can disagree with
       # Trivy's (CVE-2026-107891 in musl was reported only by Scout). This is
       # what Docker Hub shows for the image, so the build has to pass it too.
-      # Needs the Docker Hub credentials; skipped without them.
+      # Needs the Docker Hub credentials (from the login step above); skipped
+      # without them. Uses the Scout CLI rather than docker/scout-action: see
+      # .github/scripts/install-docker-scout.sh for why.
+      - name: Install Docker Scout
+        if: env.DOCKERHUB_PASSWORD != ''
+        run: .github/scripts/install-docker-scout.sh
+
       - name: Scan image with Docker Scout
         if: env.DOCKERHUB_PASSWORD != ''
-        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
-        with:
-          command: cves
-          image: local://nginx:ci
-          platform: ${{ matrix.platform }}
-          only-fixed: true
-          exit-code: true
-          write-comment: false
-          dockerhub-user: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ env.DOCKERHUB_PASSWORD }}
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: docker scout cves --only-fixed --exit-code --platform "$PLATFORM" local://nginx:ci
 
       # Report only: what Docker Scout currently says about the published
       # image for this platform, for comparison with the build above.
       - name: Docker Scout report for the published image
         if: env.DOCKERHUB_PASSWORD != ''
         continue-on-error: true
-        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
-        with:
-          command: cves
-          image: registry://docker.io/${{ vars.DOCKERHUB_IMAGE || format('{0}/nginx', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) }}:latest
-          platform: ${{ matrix.platform }}
-          write-comment: false
-          dockerhub-user: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ env.DOCKERHUB_PASSWORD }}
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PUBLISHED: docker.io/${{ vars.DOCKERHUB_IMAGE || format('{0}/nginx', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) }}:latest
+        run: docker scout cves --platform "$PLATFORM" "registry://$PUBLISHED"

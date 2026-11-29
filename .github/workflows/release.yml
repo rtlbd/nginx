@@ -211,17 +211,15 @@ jobs:
 
       # Same check as Docker Hub's own scanner, so a release is not published
       # with a finding Docker Hub would show. Runs when Docker Hub is set up.
+      # Scout CLI rather than docker/scout-action: see
+      # .github/scripts/install-docker-scout.sh. Uses the Docker Hub login above.
+      - name: Install Docker Scout
+        if: steps.registries.outputs.dockerhub == 'true'
+        run: .github/scripts/install-docker-scout.sh
+
       - name: Scan image with Docker Scout
         if: steps.registries.outputs.dockerhub == 'true'
-        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
-        with:
-          command: cves
-          image: local://nginx:release-test
-          only-fixed: true
-          exit-code: true
-          write-comment: false
-          dockerhub-user: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_PASSWORD }}
+        run: docker scout cves --only-fixed --exit-code local://nginx:release-test
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
