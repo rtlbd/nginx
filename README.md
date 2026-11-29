@@ -277,7 +277,7 @@ The smoke test starts the image read-only with all capabilities dropped and chec
 - **Lint**: hadolint for the Dockerfile, ShellCheck for the scripts, actionlint for the workflows.
 - **Build and smoke test** on `amd64` and `arm64` on native runners, and on `arm/v7` under QEMU emulation.
 - **Vulnerability scan** with Trivy: fails on any finding in the image's Alpine packages that has a fix available, whatever its severity. The build runs `apk upgrade`, so every fixed package Alpine has published is in the image. nginx itself and the two modules are compiled from source, so they are not covered by the scan; keep them current through the pinned versions above.
-- **Docker Scout** scan with the same rule, when the Docker Hub credentials are set. Scout is what Docker Hub shows for the image and its data can differ from Trivy's, so both have to pass. The log also shows Scout's current report for the published image.
+- **Docker Scout** scan with the same rule, when the Docker Hub credentials are set. Both scanners check every platform (`amd64`, `arm64`, `arm/v7`). Scout is what Docker Hub shows for the image and its data can differ from Trivy's, so both have to pass. The log also shows Scout's current report for the published image.
 
 [Dependabot](.github/dependabot.yml) opens weekly pull requests for new versions of the GitHub Actions, the Alpine base image and the test dependencies.
 
