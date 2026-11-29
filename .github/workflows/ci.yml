@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# trivy-action installs its own default Trivy (0.70.0 in v0.36.0), which
+# lags behind Trivy releases. Pin a current one; Dependabot does not
+# update this line, so bump it by hand.
+env:
+  TRIVY_VERSION: v0.76.2
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -111,6 +117,7 @@ jobs:
         if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: ${{ env.TRIVY_VERSION }}
           image-ref: nginx:ci
           scanners: vuln
           ignore-unfixed: true

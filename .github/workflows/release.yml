@@ -34,6 +34,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # See ci.yml: the Trivy version trivy-action installs, bumped by hand.
+  TRIVY_VERSION: v0.76.2
 
 jobs:
   plan:
@@ -80,6 +82,7 @@ jobs:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         with:
+          version: ${{ env.TRIVY_VERSION }}
           image-ref: ${{ env.IMAGE }}:${{ steps.ref.outputs.version }}
           scanners: vuln
           ignore-unfixed: true
@@ -200,6 +203,7 @@ jobs:
       - name: Scan image for known vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: ${{ env.TRIVY_VERSION }}
           image-ref: nginx:release-test
           scanners: vuln
           ignore-unfixed: true
