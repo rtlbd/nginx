@@ -111,10 +111,10 @@ jobs:
       # fixed package, whatever its severity: the build upgrades every
       # package, so a fixable finding means the image is not current.
       # Severities differ between scanners (Trivy and Docker Scout rate some
-      # CVEs differently), so filtering by severity would let some through. The packages are the same on
-      # both architectures, so one scan is enough.
+      # CVEs differently), so filtering by severity would let some through.
+      # Every platform is scanned: each one installs its own build of the
+      # Alpine packages.
       - name: Scan image for known vulnerabilities
-        if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: ${{ env.TRIVY_VERSION }}
@@ -128,11 +128,12 @@ jobs:
       # what Docker Hub shows for the image, so the build has to pass it too.
       # Needs the Docker Hub credentials; skipped without them.
       - name: Scan image with Docker Scout
-        if: matrix.arch == 'amd64' && env.DOCKERHUB_PASSWORD != ''
+        if: env.DOCKERHUB_PASSWORD != ''
         uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
         with:
           command: cves
           image: local://nginx:ci
+          platform: ${{ matrix.platform }}
           only-fixed: true
           exit-code: true
           write-comment: false
@@ -140,14 +141,15 @@ jobs:
           dockerhub-password: ${{ env.DOCKERHUB_PASSWORD }}
 
       # Report only: what Docker Scout currently says about the published
-      # image, for comparison with the build above.
+      # image for this platform, for comparison with the build above.
       - name: Docker Scout report for the published image
-        if: matrix.arch == 'amd64' && env.DOCKERHUB_PASSWORD != ''
+        if: env.DOCKERHUB_PASSWORD != ''
         continue-on-error: true
         uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
         with:
           command: cves
           image: registry://docker.io/${{ vars.DOCKERHUB_IMAGE || format('{0}/nginx', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) }}:latest
+          platform: ${{ matrix.platform }}
           write-comment: false
           dockerhub-user: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ env.DOCKERHUB_PASSWORD }}
