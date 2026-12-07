@@ -98,7 +98,11 @@ ARG NGINX_VERSION
 ENV NGINX_VERSION=${NGINX_VERSION}
 
 # UID/GID 101 matches the official nginx images, so existing volume
-# ownership keeps working.
+# ownership keeps working. The user and group are created before any package
+# is installed or upgraded: busybox 1.37.0-r32 and later add a "klogd" system
+# group in their install script, which takes the first free system GID, 101,
+# and "addgroup -g 101" then fails. Created first, nginx keeps 101 and klogd
+# gets the next free GID.
 #
 # "apk upgrade" matters: the Alpine base image is only rebuilt for Alpine
 # point releases, so the packages it ships (musl, zlib, ...) can be behind
@@ -111,11 +115,11 @@ ENV NGINX_VERSION=${NGINX_VERSION}
 # repository for this one command. Remove MUSL_REPOSITORY once the base
 # image is alpine:3.25 or later.
 ARG MUSL_REPOSITORY=https://dl-cdn.alpinelinux.org/alpine/v3.25/main
-RUN apk upgrade --no-cache \
+RUN addgroup -g 101 -S nginx \
+    && adduser -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx -g nginx nginx \
+    && apk upgrade --no-cache \
     && apk add --no-cache --repository "${MUSL_REPOSITORY}" \
         'musl>=1.2.6-r6' 'musl-utils>=1.2.6-r6' \
-    && addgroup -g 101 -S nginx \
-    && adduser -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx -g nginx nginx \
     && apk add --no-cache \
         ca-certificates \
         gettext-envsubst \
