@@ -98,24 +98,37 @@ ARG NGINX_VERSION
 ENV NGINX_VERSION=${NGINX_VERSION}
 
 # UID/GID 101 matches the official nginx images, so existing volume
-# ownership keeps working.
+# ownership keeps working. The user and group are created before any package
+# is installed or upgraded: busybox 1.37.0-r32 and later add a "klogd" system
+# group in their install script, which takes the first free system GID, 101,
+# and "addgroup -g 101" then fails. Created first, nginx keeps 101 and klogd
+# gets the next free GID.
 #
 # "apk upgrade" matters: the Alpine base image is only rebuilt for Alpine
 # point releases, so the packages it ships (musl, zlib, ...) can be behind
 # the repository's security fixes. "apk add" alone would keep them.
 #
-# musl: CVE-2026-107891 is patched in Alpine 3.24's musl 1.2.6-r3, but
-# vulnerability databases (Docker Scout among them) list the fix as
-# 1.2.6-r6, the version in Alpine 3.25, and flag the image. musl 1.2.6-r6
-# has the same ABI and no dependencies, so it is taken from the 3.25
-# repository for this one command. Remove MUSL_REPOSITORY once the base
-# image is alpine:3.25 or later.
-ARG MUSL_REPOSITORY=https://dl-cdn.alpinelinux.org/alpine/v3.25/main
-RUN apk upgrade --no-cache \
-    && apk add --no-cache --repository "${MUSL_REPOSITORY}" \
-        'musl>=1.2.6-r6' 'musl-utils>=1.2.6-r6' \
-    && addgroup -g 101 -S nginx \
+# Packages from Alpine 3.25: vulnerability databases (Docker Scout among
+# them) list some fixes only as the version in Alpine 3.25 and flag the image
+# even where 3.24 has the fix, or has none yet. These packages are taken from
+# the 3.25 repository for this one command:
+#
+# - musl 1.2.6-r6 or later, for CVE-2026-107891 (patched in 3.24's
+#   1.2.6-r3; listed as fixed in 1.2.6-r6). Same ABI, no dependencies.
+# - busybox 1.38.0-r9 or later, for CVE-2026-140044 (listed as fixed in
+#   1.38.0-r9; Alpine 3.24 has 1.37.0). It depends only on musl.
+#   busybox-binsh and ssl_client are built from the same source and must
+#   match its version; ssl_client links against libssl.so.3 and
+#   libcrypto.so.3, which 3.24's OpenSSL provides.
+#
+# Remove ALPINE_3_25_REPOSITORY once the base image is alpine:3.25 or later.
+ARG ALPINE_3_25_REPOSITORY=https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+RUN addgroup -g 101 -S nginx \
     && adduser -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx -g nginx nginx \
+    && apk upgrade --no-cache \
+    && apk add --no-cache --repository "${ALPINE_3_25_REPOSITORY}" \
+        'musl>=1.2.6-r6' 'musl-utils>=1.2.6-r6' \
+        'busybox>=1.38.0-r9' 'busybox-binsh>=1.38.0-r9' 'ssl_client>=1.38.0-r9' \
     && apk add --no-cache \
         ca-certificates \
         gettext-envsubst \
