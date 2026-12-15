@@ -8,7 +8,7 @@ ARG NGINX_VERSION=1.31.10
 
 # Both stages start from this one. The tag is written out rather than passed
 # as a build argument so that Dependabot can update it.
-FROM alpine:3.24 AS base
+FROM alpine:3.25 AS base
 
 # ---------------------------------------------------------------- build stage
 FROM base AS build
